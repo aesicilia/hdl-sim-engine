@@ -1,0 +1,131 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "VHDL Simulation Engine",
+    "description": "Compiles and simulates VHDL code using GHDL on a cloud server. Supports multi-file projects (packages, entities, architectures). Returns signal events in JSON format.",
+    "version": "2.1.0"
+  },
+  "servers": [
+    {
+      "url": "https://<DOMAIN>"
+    }
+  ],
+  "paths": {
+    "/simulate": {
+      "post": {
+        "operationId": "runSimulation",
+        "summary": "Compile and Simulate VHDL Code (Multi-file)",
+        "description": "Sends a list of VHDL files to the server. The server automatically determines dependencies, compiles with GHDL (-m), runs the simulation, and returns signal events.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Simulation successful or error log",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/privacy": {
+      "get": {
+        "operationId": "getPrivacyPolicy",
+        "responses": {
+          "200": {
+            "description": "Privacy Policy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResponsePrivacy"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "SimulationRequest": {
+        "type": "object",
+        "properties": {
+          "entity_name": {
+            "type": "string",
+            "description": "The exact name of the TOP entity to simulate (usually the Testbench entity). CRITICAL for GHDL."
+          },
+          "stop_time": {
+            "type": "string",
+            "default": "1us",
+            "description": "Simulation duration (e.g., '10ms', '500ns'). Calculate based on clock frequency."
+          },
+          "page_index": {
+            "type": "integer",
+            "default": 0,
+            "description": "Pagination index. Starts at 0."
+          },
+          "files": {
+            "type": "array",
+            "description": "List of VHDL files (packages, design entities, testbench). Order does not matter (server handles dependencies).",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Filename with extension (e.g., 'alu.vhd', 'tb_main.vhd')."
+                },
+                "content": {
+                  "type": "string",
+                  "description": "The full VHDL code content."
+                }
+              },
+              "required": [
+                "name",
+                "content"
+              ]
+            }
+          }
+        },
+        "required": [
+          "files",
+          "entity_name"
+        ]
+      },
+      "Response": {
+        "type": "object",
+        "properties": {
+          "answer_text": {
+            "type": "string",
+            "description": "Text summary from the server (success message, error logs, or pagination warnings)."
+          },
+          "simulation_data": {
+            "type": "string",
+            "nullable": true,
+            "description": "A JSON string containing 'events' (list of signal changes), 'pagination_info', and 'time_unit'."
+          }
+        }
+      },
+      "ResponsePrivacy": {
+        "type": "object",
+        "properties": {
+          "privacy_policy": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

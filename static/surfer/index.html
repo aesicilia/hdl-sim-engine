@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+
+<head>
+    <title>Surfer Viewer - TFG</title>
+    <base href="./" />
+
+    <style>
+        html, body { margin: 0; padding: 0; height: 100%; width: 100%; overflow: hidden; background: #909090; }
+        @media (prefers-color-scheme: dark) { body { background: #404040; } }
+        canvas { display: block; width: 100%; height: 100%; }
+        #error_container { 
+            display: none; 
+            padding: 1em; 
+            color: white; 
+            background: #cc0000; 
+            position: absolute; 
+            top: 0; 
+            left: 0; 
+            z-index: 1000; 
+            font-family: sans-serif;
+            width: 100%;
+        }
+    </style>
+
+    <script type="module">
+        import init, { inject_message } from './surfer.js';
+
+        async function run() {
+            try {
+                // 1. Initialize the Surfer (WASM) engine
+                await init({ module_or_path: './surfer_bg.wasm' });
+                
+                // A brief pause to ensure the engine is ready to receive messages
+                await new Promise(r => setTimeout(r, 500));
+
+                // 2. Get the URL of the VCD file from the parameters
+                const params = new URLSearchParams(window.location.search);
+                const vcd_url = params.get('load');
+
+                if (vcd_url) {
+                    console.log("Requesting Surfer to load:", vcd_url);
+                    
+                    const command = { 
+                        LoadWaveformFileFromUrl: [vcd_url, "Clear"] 
+                    };
+                    
+                    // We sent the serialized command
+                    inject_message(JSON.stringify(command));
+                    console.log("Loading command sent successfully.");
+                } else {
+                    console.warn("No URL was provided in the 'load' parameter.");
+                }
+
+            } catch (err) {
+                console.error("Critical error in Surfer:", err);
+                document.getElementById("error_msg").innerText = err.message;
+                document.getElementById("error_container").style.display = "block";
+            }
+        }
+
+        run();
+    </script>
+</head>
+
+<body>
+    <div id="error_container">
+        <h3>Viewer error:</h3>
+        <pre id="error_msg"></pre>
+    </div>
+    
+    <canvas id="the_canvas_id"></canvas>
+</body>
+</html>
