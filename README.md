@@ -12,17 +12,34 @@ The system follows a simple workflow:
 
 ## Configuration Guide
 
-If you plan to use this code in a different environment, you must update the following files to ensure correct communication between the engine and the client:
+If you plan to deploy this engine, follow these steps to ensure correct communication between the server, the simulation viewer, and the AI client (GPT).
 
-### 1. URLs and Endpoints
-* **`config.py`**: Update the base URLs and server configuration here.
-* **`app.py`**: Check the Flask routes and CORS settings if you change the hosting domain.
-* **`static/surfer/index.html`**: Ensure the viewer points to the correct local API for fetching VCD files.
+### 1. Networking & Environment Variables
+The engine uses environment variables to avoid hardcoded URLs.
 
-### 2. Ports and Docker
-* **`docker-compose.yml`**: Review the port mapping (default is 5000 or 8080) to avoid conflicts with other local services.
-* **`Dockerfile`**: Ensure the `EXPOSE` instruction matches your application port.
+* **`docker-compose.yml`**: This is your central control point. You must configure the `SERVER_BASE_URL` variable here.
+* **`config.py`**: Automatically detects the environment variable provided by Docker. No manual editing is required unless you change the internal logic.
 
+### 2. Deployment Scenarios
+
+#### Scenario A: Deployment with a Fixed Domain
+If your server has a dedicated domain or a static public IP:
+1. Set the port mapping in `docker-compose.yml` (e.g., `"80:8080"`).
+2. Set `SERVER_BASE_URL` to your full domain (e.g., `https://api.yourdomain.com`).
+3. Run `docker-compose up -d --build`.
+
+#### Scenario B: Deployment via Cloudflare Tunnel (No Domain/HTTPS)
+If you are behind a university firewall or lack a domain:
+1. Enable the tunnel service in the `docker-compose.yml`.
+2. Start the tunnel first: `docker-compose up -d tunnel`.
+3. Retrieve the assigned public URL: `docker logs cloudflared-tunnel`.
+4. Update the `SERVER_BASE_URL` in your `docker-compose.yml` with the URL provided by Cloudflare.
+5. Launch the engine: `docker-compose up -d --build tfg-hdl-sim-engine`.
+
+### 3. Ports and Containerization
+* **Internal Port**: The engine always runs on port **8080** inside the container.
+* **External Port**: Ensure your `docker-compose.yml` maps a reachable external port if you are not using a tunnel.
+* **MIME Types**: The server is pre-configured in `app.py` to serve `.wasm` and `.js` files, which are critical for the **Surfer** interactive viewer.
 ---
 
 ## Annex: GPT Instructions (Example)
