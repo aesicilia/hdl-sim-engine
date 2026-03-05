@@ -3,16 +3,16 @@ version: '3.8'
 
 #  //--- If there is Domain avaliable use this ---//
 
-#services:
-#  tfg-hdl-sim-engine:
-#    build: .
-#    container_name: tfg-hdl-sim-engine
-#    ports:
+services:
+  tfg-hdl-sim-engine:
+    build: .
+    container_name: tfg-hdl-sim-engine
+    ports:
       # External port (university): Internal port ( Dockerfile)
-#      - "<EXT_PORT>:8080" 
-#    environment:
-#      - SERVER_BASE_URL=https://<DOMAIN>
-#    restart: unless-stopped
+      - "1443:8080" 
+    environment:
+      - SERVER_BASE_URL=https://<DOMAIN>
+    restart: unless-stopped
 
 
 #  //--- If there is NOT Domain avaliable use this ---//
