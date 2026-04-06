@@ -1,14 +1,34 @@
 # Using version 3.8 for maximum compatibility with server-side Docker engines
 version: '3.8'
 
-services:
-  sim-engine:
-    build: .
-    container_name: tfg-hdl-sim-engine
-    ports:
+#  //--- If there is Domain avaliable use this ---//
+
+#services:
+#  tfg-hdl-sim-engine:
+#    build: .
+#    container_name: tfg-hdl-sim-engine
+#    ports:
       # External port (university): Internal port ( Dockerfile)
-      - "<EXT_PORT>:8080" 
-    environment:
-      # If domain is avaliable use SERVER_BASE_URL=https://<domain> (without :<EXT_PORT> at the end).
-      - SERVER_BASE_URL=http://<IP>:<EXT_PORT>
-    restart: unless-stopped
+#      - "<EXT_PORT>:8080" 
+#    environment:
+#      - SERVER_BASE_URL=https://<DOMAIN>
+#    restart: unless-stopped
+
+
+#  //--- If there is NOT Domain avaliable use this ---//
+    
+#services:
+#  tfg-hdl-sim-engine:
+#    build: .
+#    container_name: tfg-hdl-sim-engine
+#    ports:
+#      - "8080:8080"
+#    environment:
+#      - SERVER_BASE_URL=<TUNNEL_URL>
+#    restart: unless-stopped
+
+#  tunnel:
+#    image: cloudflare/cloudflared:latest
+#    container_name: cloudflared-tunnel
+#    command: tunnel --url http://tfg-hdl-sim-engine:8080
+#    restart: unless-stopped

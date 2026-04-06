@@ -12,7 +12,8 @@ class VHDL_File(BaseModel):
     content: str
 
 class SimulationRequest(BaseModel):
-    entity_name: str            # Name of the top-level entity to simulate
-    stop_time: str = "1us"      # Default stop time for simulation
-    page_index: int = 0         # Page index for pagination (0-based)
-    files: list[VHDL_File]      # List of VHDL files (packages, entities, architectures)
+    entity_name: str | None = None        # Name of the top-level entity to simulate
+    stop_time: str = "1us"                # Default stop time for simulation
+    page_index: int = 0                   # Page index for pagination (0-based)
+    session_id: str | None = None         # Simulation identifier
+    files: list[VHDL_File] | None = None  # List of VHDL files (packages, entities, architectures)

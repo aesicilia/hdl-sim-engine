@@ -65,15 +65,38 @@ def perform_simulation(req: SimulationRequest):
     """
     Receives code, runs GHDL, parses output, and returns a URL to the interactive viewer.
     """
-    # 1. Generate ID and run simulation
-    unique_id = str(uuid.uuid4())
+    
     page = req.page_index
-    
-    # Call the GHDL Engine to compile and simulate the provided VHDL files.
-    success, logs, vcd_full_path, vcd_filename = ghdl_engine.run_ghdl_simulation(
-        req.files, req.entity_name, unique_id, req.stop_time
-    )
-    
+    vcd_filename = "simulation.vcd"
+
+    # 1. ROUTING LOGIC
+    if req.session_id:
+        if os.path.exists(os.path.join(OUTPUT_DIR, req.session_id, vcd_filename)):
+            unique_id = req.session_id
+            vcd_full_path = os.path.join(OUTPUT_DIR, unique_id, vcd_filename)
+            success = True  
+            print(f"Reusing existing simulation: {unique_id}")
+        else:
+            # THE ID EXISTS BUT THE FOLDER DOES NOT: The server restarted or the Garbage Collector acted
+            print(f"[WARNING] Session requested expired or deleted: {req.session_id}")
+            return {
+                "answer_text": f"Error: The session '{req.session_id}' has expired (server cleanup or restart). To retrieve page {page}, you must initiate a new request by resubmitting the 'files' and 'entity_name' so the server can recompile the code.",
+                "simulation_data": None
+            }
+    else:
+        # THIS IS A NEW REQUEST (No session_id)        
+        if not req.files or not req.entity_name:
+            return {
+                "answer_text": "Error internal: To initiate a new simulation, you must submit 'files' and 'entity_name'.",
+                "simulation_data": None
+            }
+            
+        unique_id = str(uuid.uuid4())
+        success, logs, vcd_full_path, vcd_filename = ghdl_engine.run_ghdl_simulation(
+            req.files, req.entity_name, unique_id, req.stop_time
+        )
+        print(f"Running new simulation: {unique_id}")
+
     if not success:
         return {
             "answer_text": f"Compilation/Simulation Failed:\n{logs}",
@@ -113,6 +136,7 @@ def perform_simulation(req: SimulationRequest):
   
     full_json_text = f"""{{
     "pagination_info": {{
+        "session_id": "{unique_id}",
         "current_page": {page},
         "total_pages": {total_pages},
         "total_events": {total_events},
