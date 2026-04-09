@@ -3,7 +3,7 @@
   "info": {
     "title": "VHDL Simulation Engine",
     "description": "Compiles and simulates VHDL code using GHDL on a cloud server. Supports multi-file projects (packages, entities, architectures). Returns signal events in JSON format.",
-    "version": "2.1.0"
+    "version": "3.1.0"
   },
   "servers": [
     {
@@ -40,6 +40,35 @@
         }
       }
     },
+    "/synthesize": {
+      "post": {
+        "operationId": "runSynthesis",
+        "summary": "Synthesize VHDL Code to Hardware (Yosys)",
+        "description": "Executes logic synthesis of an RTL VHDL design using Yosys to validate physical hardware viability and obtain area metrics (LUTs, Registers). IMPORTANT: Always EXCLUDE testbench files before calling this endpoint.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Synthesis successful (hardware report) or error log",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/privacy": {
       "get": {
         "operationId": "getPrivacyPolicy",
@@ -65,31 +94,33 @@
         "properties": {
           "entity_name": {
             "type": "string",
-            "description": "The exact name of the TOP entity to simulate (usually the Testbench entity). CRITICAL for GHDL."
+            "description": "Required ONLY for NEW simulations. The exact name of the TOP entity."
           },
           "stop_time": {
             "type": "string",
             "default": "1us",
-            "description": "Simulation duration (e.g., '10ms', '500ns'). Calculate based on clock frequency."
+            "description": "Simulation duration (e.g., '10ms', '500ns')."
           },
           "page_index": {
             "type": "integer",
             "default": 0,
             "description": "Pagination index. Starts at 0."
           },
+          "session_id": {
+            "type": "string",
+            "description": "UUID from a previous simulation. When provided for pagination, omit 'files' and 'entity_name' to save bandwidth."
+          },
           "files": {
             "type": "array",
-            "description": "List of VHDL files (packages, design entities, testbench). Order does not matter (server handles dependencies).",
+            "description": "Required ONLY for NEW simulations. List of VHDL files.",
             "items": {
               "type": "object",
               "properties": {
                 "name": {
-                  "type": "string",
-                  "description": "Filename with extension (e.g., 'alu.vhd', 'tb_main.vhd')."
+                  "type": "string"
                 },
                 "content": {
-                  "type": "string",
-                  "description": "The full VHDL code content."
+                  "type": "string"
                 }
               },
               "required": [
@@ -98,23 +129,17 @@
               ]
             }
           }
-        },
-        "required": [
-          "files",
-          "entity_name"
-        ]
+        }
       },
       "Response": {
         "type": "object",
         "properties": {
           "answer_text": {
-            "type": "string",
-            "description": "Text summary from the server (success message, error logs, or pagination warnings)."
+            "type": "string"
           },
           "simulation_data": {
             "type": "string",
-            "nullable": true,
-            "description": "A JSON string containing 'events' (list of signal changes), 'pagination_info', and 'time_unit'."
+            "nullable": true
           }
         }
       },

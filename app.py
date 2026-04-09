@@ -14,6 +14,7 @@ import json
 import mimetypes
 from contextlib import asynccontextmanager
 import asyncio
+import os
 
 # --- IMPORTS OF PERSONAL MODULES ---
 from config import BASE_URL, OUTPUT_DIR
@@ -22,6 +23,7 @@ import ghdl_engine
 import vcd_parser
 from privacy_text import PRIVACY_POLICY_TEXT
 from garbage_collector import cleanup_old_simulations
+import yosys_engine
 
 # --- BACKGROUND TASKS ---
 # Start the garbage collector as a background task when the application starts
@@ -59,7 +61,8 @@ mimetypes.add_type("application/javascript", ".js")
 # 2. The simulation results (/static/simulations)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
-# --- MAIN ENDPOINT ---
+
+# ------------------------------------- MIME TYPES CONFIGURATION ---------------------------------- #
 @app.post("/simulate")
 def perform_simulation(req: SimulationRequest):
     """
@@ -171,6 +174,43 @@ def perform_simulation(req: SimulationRequest):
         "simulation_data": full_json_text
     }
 
+
+# ------------------------------------- SYNTHESIS ENDPOINT ----------------------------------- #
+@app.post("/synthesize")
+def perform_synthesis(req: SimulationRequest):
+    """
+    Receives VHDL code, runs Yosys synthesis, and returns the hardware statistics.
+    """
+    # 1. Input validation
+    if not req.files or not req.entity_name:
+        return {
+            "answer_text": "Internal error: To initiate synthesis, you must submit 'files' and 'entity_name' (ensure Testbench is NOT included).",
+            "simulation_data": None
+        }
+
+    # 2. UUID Assignment (We reuse the simulation file, if one exists, to group files)
+    unique_id = req.session_id if req.session_id else str(uuid.uuid4())
+    print(f"Executing Yosys synthesis: {unique_id}")
+
+    # 3. Call to the Yosys engine
+    success, log_output = yosys_engine.run_yosys_synthesis(
+        req.files, req.entity_name, unique_id
+    )
+
+    # 4. Process the result
+    if not success:
+        return {
+            "answer_text": f"Synthesis Failed. Your code might be simulable but not synthesizable:\n{log_output}",
+            "simulation_data": None
+        }
+
+    # 5. Successful response for the GPT
+    return {
+        "answer_text": f"Synthesis successful. Hardware Report for '{req.entity_name}':\n```text\n{log_output}\n```",
+        "simulation_data": None 
+    }
+
+# ------------------------------------- PRIVACY POLICY ENDPOINT ----------------------------------- #
 @app.get("/privacy")
 def privacy_policy():
     return {
