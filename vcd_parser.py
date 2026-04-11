@@ -57,6 +57,44 @@ def vcd_to_json_events(filename_source: str) -> list:
     except Exception as e:
         print(f"[ERROR] VCD Parsing failed: {e}")
         return None
+
+# --- NEW QUERY ENGINE LOGIC ---
+def filter_and_query_events(full_events: list, signals_of_interest: list = None, time_start: int = None, time_end: int = None, time_snapshot: int = None) -> list:
+    """
+    Applies database-like queries to the VCD event list.
+    """
+    if not full_events:
+        return []
+
+    # 1. TIME SNAPSHOT (Overrides time ranges)
+    # Returns the absolute state of all signals exactly at 'time_snapshot'
+    if time_snapshot is not None:
+        snapshot = {}
+        for event in full_events:
+            if event["t"] > time_snapshot:
+                break
+            snapshot[event["s"]] = event["v"]
+        
+        snapshot_events = [{"t": time_snapshot, "s": sig, "v": val} for sig, val in snapshot.items()]
+        
+        if signals_of_interest:
+            snapshot_events = [e for e in snapshot_events if e["s"] in signals_of_interest]
+            
+        return snapshot_events
+
+    # 2. STANDARD FILTERING (Ranges and specific signals)
+    filtered = full_events
+    
+    if time_start is not None:
+        filtered = [e for e in filtered if e["t"] >= time_start]
+        
+    if time_end is not None:
+        filtered = [e for e in filtered if e["t"] <= time_end]
+        
+    if signals_of_interest:
+        filtered = [e for e in filtered if e["s"] in signals_of_interest]
+        
+    return filtered
     
 # --- PAGINATION LOGIC (DYNAMIC PAYLOAD-AWARE) ---
 def paginate_events(full_events: list, target_page: int, max_chars_per_page: int = 4000) -> tuple:
@@ -87,7 +125,6 @@ def paginate_events(full_events: list, target_page: int, max_chars_per_page: int
 
     total_pages = len(pages)
     
-    # Extract the requested page safely
     if target_page >= total_pages:
         chunk_events = []
     else:

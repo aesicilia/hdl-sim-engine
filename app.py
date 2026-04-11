@@ -4,8 +4,9 @@ Main Application Controller (app.py).
 This file is the entry point of the FastAPI application.
 It orchestrates the simulation workflow by calling specialized modules:
 1. GHDL Engine (compilation/simulation)
-2. VCD Parser (data extraction)
-3. Waveform Manager (interactive viewer)
+2. Yosys Engine (synthesis)
+3. VCD Parser (data extraction)
+4. MCP Handler (AI logic and routing)
 """
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
@@ -24,51 +25,34 @@ import vcd_parser
 from privacy_text import PRIVACY_POLICY_TEXT
 from garbage_collector import cleanup_old_simulations
 import yosys_engine
+from mcp_handler import mcp_router_asgi
 
 # --- BACKGROUND TASKS ---
-# Start the garbage collector as a background task when the application starts
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    _ = _app  # Dummy assignment to silence the strict linter
-    # --- STARTUP CODE ---
-    # Launch the garbage collector as a background task
+    _ = _app  
     task = asyncio.create_task(cleanup_old_simulations())
     print("Garbage collection service started in the background.")
-    
-    yield # This is where FastAPI keeps running and serving requests
-    
-    # --- SHUTDOWN CODE ---
-    # When the server shuts down, cleanly cancel the task
+    yield 
     task.cancel()
     print("Garbage collection service stopped.")
 
-# --- APP INSTANTIATION ---
-# Create the FastAPI instance ONCE, injecting the title, version, and lifespan
 app = FastAPI(
     title="HDL Sim Engine",
     version="3.0.0",
     lifespan=lifespan
 )
 
-# --- MIME TYPES CONFIGURATION ---
-# Essential to ensure that the browser accepts Rust (Surfer) binary files
 mimetypes.add_type("application/wasm", ".wasm")
 mimetypes.add_type("application/javascript", ".js")
-
-# --- STATIC FILES ---
-# Mount the 'static' directory. This now serves BOTH:
-# 1. The interactive viewer (/static/surfer)
-# 2. The simulation results (/static/simulations)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
+# -------------------------------------- MOUNT MCP ROUTER ---------------------------------- #
+app.mount("/mcp", mcp_router_asgi)
 
-# ------------------------------------- MIME TYPES CONFIGURATION ---------------------------------- #
+# ------------------------------------- SIMULATION ENDPOINT ---------------------------------- #
 @app.post("/simulate")
 def perform_simulation(req: SimulationRequest):
-    """
-    Receives code, runs GHDL, parses output, and returns a URL to the interactive viewer.
-    """
-    
     page = req.page_index
     vcd_filename = "simulation.vcd"
 
@@ -80,17 +64,14 @@ def perform_simulation(req: SimulationRequest):
             success = True  
             print(f"Reusing existing simulation: {unique_id}")
         else:
-            # THE ID EXISTS BUT THE FOLDER DOES NOT: The server restarted or the Garbage Collector acted
-            print(f"[WARNING] Session requested expired or deleted: {req.session_id}")
             return {
-                "answer_text": f"Error: The session '{req.session_id}' has expired (server cleanup or restart). To retrieve page {page}, you must initiate a new request by resubmitting the 'files' and 'entity_name' so the server can recompile the code.",
+                "answer_text": f"Error: The session '{req.session_id}' has expired.",
                 "simulation_data": None
             }
-    else:
-        # THIS IS A NEW REQUEST (No session_id)        
+    else:       
         if not req.files or not req.entity_name:
             return {
-                "answer_text": "Error internal: To initiate a new simulation, you must submit 'files' and 'entity_name'.",
+                "answer_text": "Error internal: You must submit 'files' and 'entity_name'.",
                 "simulation_data": None
             }
             
@@ -107,33 +88,31 @@ def perform_simulation(req: SimulationRequest):
         }
 
     # 2. Parse VCD
-    # We still parse events to provide the text summary/chat context if needed
     full_events = vcd_parser.vcd_to_json_events(vcd_full_path)
-    
     if full_events is None:
-        return {
-            "answer_text": "Simulation finished but generated no readable events.",
-            "simulation_data": None
-        }
+        return {"answer_text": "Simulation finished but generated no readable events.", "simulation_data": None}
 
-    # 3. GENERATE INTERACTIVE VIEWER URL
-    # Access to the full simulation is guaranteed regardless of pagination
+    # 3. DATABASE FILTERING
+    full_events = vcd_parser.filter_and_query_events(
+        full_events=full_events,
+        signals_of_interest=req.signals_of_interest,
+        time_start=req.time_start,
+        time_end=req.time_end,
+        time_snapshot=req.time_snapshot
+    )
 
-    # Construct the public URL for the VCD file
+    # 4. URLs
     vcd_public_url = f"{BASE_URL}/static/simulations/{unique_id}/{vcd_filename}"
-    
-    # Construct the URL for the Surfer Viewer with the 'load' parameter
     viewer_url = f"{BASE_URL}/static/surfer/index.html?load={vcd_public_url}"
 
-# 4. PAGINATION LOGIC (DYNAMIC PAYLOAD-AWARE)
+    # 5. PAGINATION LOGIC
     chunk_events, total_pages, has_more = vcd_parser.paginate_events(
         full_events=full_events, 
         target_page=page, 
-        max_chars_per_page=10000 # We can adjust this limit based on the average tokens per character to ensure we stay within the token limits of the model. This is a more flexible approach than a fixed number of events per page.
+        max_chars_per_page=10000 
     )
     total_events = len(full_events)
     
-    # 5. Construct Payload (With Viewer URL)
     events_lines = ",\n    ".join([json.dumps(e, separators=(',', ':')) for e in chunk_events])
     has_more_str = "true" if has_more else "false"    
   
@@ -153,17 +132,13 @@ def perform_simulation(req: SimulationRequest):
     ]
     }}"""
     
-    # 6. Construct URL and Message
     download_url = f"{BASE_URL}/{OUTPUT_DIR}/{unique_id}/{vcd_filename}"
-    
     msg_text = f"Simulation Results (Page {page + 1} of {total_pages})."
     
-    # Add Viewer Link for the GPT/User (Always visible)
     if viewer_url:
         msg_text += f" **[CLICK HERE TO OPEN INTERACTIVE VIEWER]({viewer_url})** "
         
     msg_text += f"Full VCD: {download_url}"
-    
     if has_more:
         msg_text += f" WARNING: Data is incomplete. Please call again with 'page_index': {page + 1}."
     else:
@@ -174,45 +149,24 @@ def perform_simulation(req: SimulationRequest):
         "simulation_data": full_json_text
     }
 
-
 # ------------------------------------- SYNTHESIS ENDPOINT ----------------------------------- #
 @app.post("/synthesize")
 def perform_synthesis(req: SimulationRequest):
-    """
-    Receives VHDL code, runs Yosys synthesis, and returns the hardware statistics.
-    """
-    # 1. Input validation
     if not req.files or not req.entity_name:
-        return {
-            "answer_text": "Internal error: To initiate synthesis, you must submit 'files' and 'entity_name' (ensure Testbench is NOT included).",
-            "simulation_data": None
-        }
-
-    # 2. UUID Assignment (We reuse the simulation file, if one exists, to group files)
+        return {"answer_text": "Internal error...", "simulation_data": None}
     unique_id = req.session_id if req.session_id else str(uuid.uuid4())
-    print(f"Executing Yosys synthesis: {unique_id}")
-
-    # 3. Call to the Yosys engine
-    success, log_output = yosys_engine.run_yosys_synthesis(
-        req.files, req.entity_name, unique_id
-    )
-
-    # 4. Process the result
+    success, log_output = yosys_engine.run_yosys_synthesis(req.files, req.entity_name, unique_id)
     if not success:
-        return {
-            "answer_text": f"Synthesis Failed. Your code might be simulable but not synthesizable:\n{log_output}",
-            "simulation_data": None
-        }
-
-    # 5. Successful response for the GPT
+        return {"answer_text": f"Synthesis Failed.\n{log_output}", "simulation_data": None}
+    svg_public_url = f"{BASE_URL}/{OUTPUT_DIR}/{unique_id}/schematic.svg"
+    viewer_url = f"{BASE_URL}/static/schematic/index.html?load={svg_public_url}"
     return {
-        "answer_text": f"Synthesis successful. Hardware Report for '{req.entity_name}':\n```text\n{log_output}\n```",
+        "answer_text": f"Synthesis successful. Hardware Report:\n```text\n{log_output}\n```\n\n### [CLICK HERE TO OPEN THE INTERACTIVE SCHEMATIC]({viewer_url})",
         "simulation_data": None 
     }
 
-# ------------------------------------- PRIVACY POLICY ENDPOINT ----------------------------------- #
+
+# ------------------------------------- PRIVACY ENDPOINT ----------------------------------- #
 @app.get("/privacy")
 def privacy_policy():
-    return {
-        "privacy_policy": PRIVACY_POLICY_TEXT
-    }
+    return {"privacy_policy": PRIVACY_POLICY_TEXT}

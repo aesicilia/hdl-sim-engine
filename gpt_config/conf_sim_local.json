@@ -40,35 +40,6 @@
         }
       }
     },
-    "/synthesize": {
-      "post": {
-        "operationId": "runSynthesis",
-        "summary": "Synthesize VHDL Code to Hardware (Yosys)",
-        "description": "Executes logic synthesis of an RTL VHDL design using Yosys to validate physical hardware viability and obtain area metrics (LUTs, Registers). IMPORTANT: Always EXCLUDE testbench files before calling this endpoint.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SimulationRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Synthesis successful (hardware report) or error log",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Response"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/privacy": {
       "get": {
         "operationId": "getPrivacyPolicy",
@@ -128,6 +99,25 @@
                 "content"
               ]
             }
+          },
+          "signals_of_interest": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Optional. Exact signal names to filter (e.g. ['clk', 'sample_out']). Ignores the rest."
+          },
+          "time_start": {
+            "type": "integer",
+            "description": "Optional. Start time in nanoseconds."
+          },
+          "time_end": {
+            "type": "integer",
+            "description": "Optional. End time in nanoseconds."
+          },
+          "time_snapshot": {
+            "type": "integer",
+            "description": "Optional. A specific time in nanoseconds to get the static state of all signals. If provided, other time filters are ignored."
           }
         }
       },
