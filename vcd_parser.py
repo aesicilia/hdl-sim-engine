@@ -58,7 +58,7 @@ def vcd_to_json_events(filename_source: str) -> list:
         print(f"[ERROR] VCD Parsing failed: {e}")
         return None
 
-# --- NEW QUERY ENGINE LOGIC ---
+# --- QUERY ENGINE LOGIC ---
 def filter_and_query_events(full_events: list, signals_of_interest: list = None, time_start: int = None, time_end: int = None, time_snapshot: int = None) -> list:
     """
     Applies database-like queries to the VCD event list.

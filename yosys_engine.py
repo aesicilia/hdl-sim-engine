@@ -33,11 +33,12 @@ def run_yosys_synthesis(files, entity_name, unique_id):
     # Join the file names separated by spaces
     files_str = " ".join(file_names)
     
-    # The command does 3 things:
+    # The command does 4 things:
     # a) Reads the files with GHDL and elaborates the TOP entity
     # b) Executes a generic synthesis (synth)
-    # c) Prints the hardware statistics (stat)
-    yosys_script = f"ghdl {files_str} -e {entity_name}; synth -top {entity_name}; stat"
+    # c) Generates the JSON netlist for the SVG viewer (write_json)
+    # d) Prints the hardware statistics (stat)
+    yosys_script = f"ghdl {files_str} -e {entity_name}; synth -top {entity_name}; write_json schematic.json; stat"
     
     command = [
         "yosys", 
@@ -53,6 +54,14 @@ def run_yosys_synthesis(files, entity_name, unique_id):
             check=True, 
             capture_output=True, 
             timeout=40 # The synthesis can take a bit longer than simulation
+        )
+        
+        # 5. Execute NetlistSVG to draw the vector schema
+        subprocess.run(
+            ["netlistsvg", "schematic.json", "-o", "schematic.svg"],
+            cwd=sim_dir,
+            check=True,
+            capture_output=True
         )
         
         # If it succeeds, capture the standard log (where the cell report is)

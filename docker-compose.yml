@@ -12,8 +12,13 @@ services:
       - "1443:8080" 
     environment:
       - SERVER_BASE_URL=https://<DOMAIN>
+    # Mount the host directory containing the SSL certificates into the container (Read-Only)
+    # Replace <HOST_CERTS_DIR> with the absolute path on your server (e.g., /opt/certs)
+    volumes:
+      - <HOST_CERTS_DIR>:/app/certs:ro
+    # Override default command to start Uvicorn with SSL enabled on the internal port
+    command: uvicorn app:app --host 0.0.0.0 --port 8080 --ssl-keyfile=/app/certs/<FILENAME.key> --ssl-certfile=/app/certs/<FILENAME.crt>
     restart: unless-stopped
-
 
 #  //--- If there is NOT Domain avaliable use this ---//
     
