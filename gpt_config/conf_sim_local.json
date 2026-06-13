@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "VHDL Simulation Engine",
-    "description": "Compiles and simulates VHDL code using GHDL on a cloud server. Supports multi-file projects (packages, entities, architectures). Returns signal events in JSON format.",
-    "version": "3.1.0"
+    "description": "Compiles, simulates, and synthesizes VHDL code using GHDL and Yosys on a cloud server. Supports multi-file projects (packages, entities, architectures). Returns signal events or hardware reports in JSON format.",
+    "version": "4.0.0"
   },
   "servers": [
     {
@@ -11,6 +11,35 @@
     }
   ],
   "paths": {
+    "/check_syntax": {
+      "post": {
+        "operationId": "runSyntaxCheck",
+        "summary": "Perform a fast VHDL syntax check",
+        "description": "Sends VHDL files to perform a fast syntax check using 'ghdl -s'. Does NOT simulate. Use this before running full simulations to catch typos.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Syntax check result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/simulate": {
       "post": {
         "operationId": "runSimulation",
@@ -29,6 +58,35 @@
         "responses": {
           "200": {
             "description": "Simulation successful or error log",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Response"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/synthesize": {
+      "post": {
+        "operationId": "runSynthesis",
+        "summary": "Synthesize VHDL Code with Yosys",
+        "description": "Sends VHDL files (RTL only, no testbenches) to the server for logic synthesis. Returns a hardware statistical report and a link to an interactive SVG schematic.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Synthesis successful or error log",
             "content": {
               "application/json": {
                 "schema": {
@@ -79,7 +137,7 @@
           },
           "session_id": {
             "type": "string",
-            "description": "UUID from a previous simulation. When provided for pagination, omit 'files' and 'entity_name' to save bandwidth."
+            "description": "CRITICAL RULE: UUID from a previous simulation. You MUST ALWAYS use this (and omit 'files' and 'entity_name') when requesting pagination OR applying ANY filters (time_snapshot, signals_of_interest, time_start) on a simulation that has already been compiled."
           },
           "files": {
             "type": "array",

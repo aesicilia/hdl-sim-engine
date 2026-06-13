@@ -53,7 +53,7 @@ def run_ghdl_simulation(files, entity_name, unique_id, stop_time):
         subprocess.run(["ghdl", "-m", entity_name], cwd=sim_dir, check=True, capture_output=True)
         
         # Step 3: Run (-r): Execute the simulation
-        # Added telemetry to monitor CPU performance on Fly.io
+        # Added telemetry to monitor CPU performance
         start_cpu_time = time.time()
         
         subprocess.run(
