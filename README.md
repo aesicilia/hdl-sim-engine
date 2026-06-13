@@ -69,6 +69,7 @@ To connect an MCP-compatible client (like Claude Desktop or VS Code extensions l
     }
   }
 }
+```
 
 ## Annex: GPT Instructions (Example)
 
@@ -127,3 +128,4 @@ La API devuelve simulation_data como null. NO imprimas el enlace al visor. NO im
 
 FASE DE ANALISIS (Solo bajo demanda):
 - Unicamente cuando el usuario te responda afirmativamente en el siguiente turno de conversacion tras una simulacion, procederas a analizar los tiempos y senales.
+```
